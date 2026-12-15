@@ -1,4 +1,4 @@
-"""S.A.R.A.H. — Symbiotic Adaptive Response & Heuristics.
+"""Sam — Patricks persönliche, symbiotische Intelligenz.
 
 A personal-partner layer on top of OpenJarvis, inspired by the idea of a
 symbiotic AI companion: it remembers (second brain), protects (guardian),
@@ -8,16 +8,16 @@ you with a consistent character (voice lines + persona prompt).
 All modules are dependency-free (stdlib + sqlite) so they run on any device.
 """
 
-from openjarvis.sarah.autonomy import (
+from openjarvis.sam.autonomy import (
     ActionQueue,
     AutonomyLevel,
     AutonomyPolicy,
     Decision,
     InboundMessage,
 )
-from openjarvis.sarah.brain import SecondBrain
-from openjarvis.sarah.guardian import Guardian, ThreatReport
-from openjarvis.sarah.voice import VoiceLines
+from openjarvis.sam.brain import SecondBrain
+from openjarvis.sam.guardian import Guardian, ThreatReport
+from openjarvis.sam.voice import VoiceLines
 
 __all__ = [
     "ActionQueue",

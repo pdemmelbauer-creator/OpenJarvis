@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GraphData } from '../../lib/sarah-api';
+import type { GraphData } from '../../lib/sam-api';
 
 const KIND_COLORS: Record<string, string> = {
   note: '#38e6ff',

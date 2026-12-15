@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (long regex patterns / spoken lines are clearer unwrapped)
-"""Voice lines — S.A.R.A.H.'s character, expressed as short spoken comments.
+"""Voice lines — Sam's character, expressed as short spoken comments.
 
 Original lines in English and German, keyed by event.  The persona is a
 calm, precise, quietly dry symbiotic intelligence; the lines are meant to be

@@ -1,7 +1,7 @@
 # ruff: noqa: E501  (long regex patterns / spoken lines are clearer unwrapped)
 import pytest
 
-from openjarvis.sarah.guardian import Guardian
+from openjarvis.sam.guardian import Guardian
 
 g = Guardian(trusted_domains=["example.org"])
 

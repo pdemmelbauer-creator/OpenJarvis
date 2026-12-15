@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Routes, Route } from 'react-router';
+import { Routes, Route, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -8,7 +8,7 @@ import { GetStartedPage } from './pages/GetStartedPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
-import { SarahPage } from './pages/SarahPage';
+import { SamPage } from './pages/SamPage';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -37,6 +37,8 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
   const savings = useAppStore((s) => s.savings);
+  const location = useLocation();
+  const onSam = location.pathname === '/' || location.pathname === '/sam';
 
   // Apply theme class to <html>
   useEffect(() => {
@@ -111,7 +113,7 @@ export default function App() {
 
   // Show opt-in modal on first visit
   useEffect(() => {
-    if (!optInModalSeen) {
+    if (!optInModalSeen && !onSam) {
       setOptInModalOpen(true);
       markOptInModalSeen();
     }
@@ -171,20 +173,22 @@ export default function App() {
   return (
     <>
       <Routes>
+        {/* Sam is the home screen: full-screen, voice only, no chrome. */}
+        <Route index element={<SamPage />} />
+        <Route path="sam" element={<SamPage />} />
         <Route element={<Layout />}>
-          <Route index element={<ChatPage />} />
+          <Route path="chat" element={<ChatPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />
           <Route path="data-sources" element={<DataSourcesPage />} />
           <Route path="agents" element={<AgentsPage />} />
           <Route path="logs" element={<LogsPage />} />
-          <Route path="sarah" element={<SarahPage />} />
         </Route>
       </Routes>
       <Toaster position="bottom-right" />
-      {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && (
+      {commandPaletteOpen && !onSam && <CommandPalette />}
+      {optInModalOpen && !onSam && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

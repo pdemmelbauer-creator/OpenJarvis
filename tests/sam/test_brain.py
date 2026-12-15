@@ -1,4 +1,4 @@
-from openjarvis.sarah.brain import SecondBrain, extract_tags, extract_wiki_links
+from openjarvis.sam.brain import SecondBrain, extract_tags, extract_wiki_links
 
 
 def _brain(tmp_path):

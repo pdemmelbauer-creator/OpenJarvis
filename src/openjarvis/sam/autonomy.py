@@ -1,4 +1,4 @@
-"""Autonomy core — decides what S.A.R.A.H. may do on its own.
+"""Autonomy core — decides what Sam may do on its own.
 
 The design principle is *earned trust*: every channel and every contact has
 an autonomy level, and hard safety rules sit above all levels.  Nothing is
@@ -20,7 +20,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from openjarvis.sarah.guardian import Guardian, ThreatReport
+from openjarvis.sam.guardian import Guardian, ThreatReport
 
 
 class AutonomyLevel(IntEnum):
@@ -226,7 +226,7 @@ def decide(
 
 # ---------------------------------------------------------------- persistence
 def _default_path() -> str:
-    path = Path.home() / ".openjarvis" / "sarah_core.db"
+    path = Path.home() / ".openjarvis" / "sam_core.db"
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
 

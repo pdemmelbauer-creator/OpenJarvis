@@ -1,4 +1,4 @@
-from openjarvis.sarah.autonomy import (
+from openjarvis.sam.autonomy import (
     ActionQueue,
     AutonomyLevel,
     AutonomyPolicy,
@@ -6,7 +6,7 @@ from openjarvis.sarah.autonomy import (
     classify_intent,
     decide,
 )
-from openjarvis.sarah.guardian import Guardian
+from openjarvis.sam.guardian import Guardian
 
 G = Guardian()
 

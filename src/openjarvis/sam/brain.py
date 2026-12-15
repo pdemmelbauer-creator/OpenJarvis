@@ -41,7 +41,7 @@ class Node:
 
 
 def _default_path() -> str:
-    path = Path.home() / ".openjarvis" / "sarah_brain.db"
+    path = Path.home() / ".openjarvis" / "sam_brain.db"
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
 

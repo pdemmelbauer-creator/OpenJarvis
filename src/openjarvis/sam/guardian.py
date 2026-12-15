@@ -54,7 +54,8 @@ _PATTERNS: List[tuple] = [
         25,
         r"(gutschein ?(karte|code)|paysafe|google ?play ?karte|itunes ?karte|gift ?card|"
         r"western union|moneygram|bitcoin|krypto|crypto ?wallet|überweis(e|ung) (bitte|heute|sofort)|"
-        r"kannst du (mir )?(kurz )?(geld|was) überweisen|send (me )?money|wire transfer)",
+        r"kannst du (mir )?(kurz )?(geld|was) überweisen|send (me )?money|wire transfer|"
+        r"\d+ ?(€|euro|eur)\b.{0,30}(überweis|schick|senden)|(geld|betrag).{0,30}überweis)",
         "Fordert Geld oder nicht rückverfolgbare Zahlung",
     ),
     (

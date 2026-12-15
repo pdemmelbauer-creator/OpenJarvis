@@ -53,7 +53,7 @@ export default defineConfig({
     proxy: {
       '/v1': process.env.VITE_API_URL || 'http://localhost:8000',
       '/health': process.env.VITE_API_URL || 'http://localhost:8000',
-      '/api/sarah': process.env.VITE_API_URL || 'http://localhost:8000',
+      '/api/sam': process.env.VITE_API_URL || 'http://localhost:8000',
     },
   },
 });

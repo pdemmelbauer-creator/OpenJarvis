@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Mood } from '../../lib/sarah-api';
+import type { Mood } from '../../lib/sam-api';
 
 const MOOD_COLORS: Record<Mood, [number, number, number]> = {
   calm: [56, 230, 255],
@@ -8,13 +8,13 @@ const MOOD_COLORS: Record<Mood, [number, number, number]> = {
 };
 
 /**
- * The visual "presence" of S.A.R.A.H.: a living particle sphere with orbiting
+ * The visual "presence" of Sam: a living particle sphere with orbiting
  * rings. Speed and colour follow her mood; `speaking` makes it pulse.
  */
-export function NeuralCore({ mood, speaking, size = 320 }: { mood: Mood; speaking: boolean; size?: number }) {
+export function NeuralCore({ mood, speaking, level = 0, listening = false, size = 320 }: { mood: Mood; speaking: boolean; level?: number; listening?: boolean; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ mood, speaking });
-  state.current = { mood, speaking };
+  const state = useRef({ mood, speaking, level, listening });
+  state.current = { mood, speaking, level, listening };
 
   useEffect(() => {
     const canvas = ref.current;
@@ -38,7 +38,7 @@ export function NeuralCore({ mood, speaking, size = 320 }: { mood: Mood; speakin
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const draw = () => {
-      const { mood: m, speaking: s } = state.current;
+      const { mood: m, speaking: s, level: lv, listening: li } = state.current;
       const target = MOOD_COLORS[m];
       color = color.map((c, i) => c + (target[i] - c) * 0.05);
       const [r, g, b] = color.map(Math.round);
@@ -47,7 +47,7 @@ export function NeuralCore({ mood, speaking, size = 320 }: { mood: Mood; speakin
 
       const cx = size / 2;
       const cy = size / 2;
-      const pulse = s ? 1 + Math.sin(t * 22) * 0.06 + Math.sin(t * 9) * 0.04 : 1 + Math.sin(t * 2) * 0.015;
+      const pulse = s ? 1 + lv * 0.16 + Math.sin(t * 9) * 0.015 : 1 + Math.sin(t * (li ? 4 : 2)) * (li ? 0.03 : 0.015);
       const R = size * 0.3 * pulse;
       ctx.clearRect(0, 0, size, size);
 
@@ -103,5 +103,5 @@ export function NeuralCore({ mood, speaking, size = 320 }: { mood: Mood; speakin
     return () => cancelAnimationFrame(raf);
   }, [size]);
 
-  return <canvas ref={ref} style={{ width: size, height: size }} aria-label={`S.A.R.A.H. core, mood ${mood}`} role="img" />;
+  return <canvas ref={ref} style={{ width: size, height: size }} aria-label={`Sam core, mood ${mood}`} role="img" />;
 }

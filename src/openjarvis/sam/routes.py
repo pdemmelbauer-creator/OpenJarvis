@@ -1,4 +1,4 @@
-"""FastAPI routes for S.A.R.A.H. — mounted under ``/api/sarah``."""
+"""FastAPI routes for Sam — mounted under ``/api/sam``."""
 
 from __future__ import annotations
 
@@ -7,17 +7,19 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from openjarvis.sarah.autonomy import (
+from openjarvis.sam.autonomy import (
     ActionQueue,
     AutonomyLevel,
     InboundMessage,
     decide,
 )
-from openjarvis.sarah.brain import NODE_KINDS, SecondBrain
-from openjarvis.sarah.guardian import Guardian
-from openjarvis.sarah.voice import VoiceLines
+from openjarvis.sam.brain import NODE_KINDS, SecondBrain
+from openjarvis.sam.commands import Commander
+from openjarvis.sam.guardian import Guardian
+from openjarvis.sam.voice import VoiceLines
 
 PERSONA_PATH = Path(__file__).with_name("persona.md")
 
@@ -51,6 +53,15 @@ class InboundBody(BaseModel):
     thread_id: str = ""
 
 
+class CommandBody(BaseModel):
+    text: str
+    focus_id: str = ""
+
+
+class SpeakBody(BaseModel):
+    text: str
+
+
 class ResolveBody(BaseModel):
     approve: bool
     reply: Optional[str] = None
@@ -65,7 +76,7 @@ class PolicyBody(BaseModel):
 
 
 def _make_reply_fn(request: Request, brain: SecondBrain):
-    """Use the running LLM engine (if any) to draft in S.A.R.A.H.'s voice."""
+    """Use the running LLM engine (if any) to draft in Sam's voice."""
     engine = getattr(request.app.state, "engine", None)
     model = getattr(request.app.state, "model", "")
     if engine is None or not model:
@@ -99,9 +110,73 @@ def _make_reply_fn(request: Request, brain: SecondBrain):
     return _fn
 
 
+def _make_chat_fn(request: Request, brain: SecondBrain):
+    """Free conversation with Sam, grounded in the second brain."""
+    engine = getattr(request.app.state, "engine", None)
+    model = getattr(request.app.state, "model", "")
+    if engine is None or not model:
+        return None
+
+    def _fn(text: str) -> str:
+        from openjarvis.core.types import Message, Role
+
+        system = PERSONA_PATH.read_text(encoding="utf-8")
+        memory = brain.context_for(text)
+        if memory:
+            system += "\n\n" + memory
+        res = engine.generate(
+            [
+                Message(role=Role.SYSTEM, content=system),
+                Message(role=Role.USER, content=text),
+            ],
+            model=model,
+            temperature=0.6,
+            max_tokens=200,
+        )
+        return str(res.get("content", ""))
+
+    return _fn
+
+
+_TTS_CACHE: Dict[str, Any] = {}
+
+
+def _get_tts(request: Request):
+    """Server-side voice for Sam (Kokoro, Piper-compatible, OpenAI, Cartesia …).
+
+    Configure in ``config.toml``::
+
+        [sam]            # read via load_config() extras if present
+        tts_backend = "kokoro"
+        voice_id = "af_heart"
+
+    Falls back to the digest TTS settings; returns ``None`` if nothing works,
+    in which case the dashboard uses the browser voice.
+    """
+    custom = getattr(request.app.state, "sam_tts", None)
+    if custom is not None:
+        return custom
+    if "backend" in _TTS_CACHE:
+        return _TTS_CACHE["backend"]
+    backend = None
+    try:
+        from openjarvis.core.config import load_config
+        from openjarvis.core.registry import TTSRegistry
+
+        cfg = load_config()
+        key = getattr(getattr(cfg, "digest", None), "tts_backend", "") or "kokoro"
+        voice = getattr(getattr(cfg, "digest", None), "voice_id", "") or ""
+        if TTSRegistry.contains(key):
+            backend = (TTSRegistry.get(key)(), voice)
+    except Exception:
+        backend = None
+    _TTS_CACHE["backend"] = backend
+    return backend
+
+
 def _dispatch(request: Request, item: Dict[str, Any]) -> bool:
     """Send an approved reply through the existing channel bridge, if wired."""
-    custom = getattr(request.app.state, "sarah_dispatch", None)
+    custom = getattr(request.app.state, "sam_dispatch", None)
     if callable(custom):
         return bool(custom(item))
     bridge = getattr(request.app.state, "channel_bridge", None)
@@ -119,8 +194,8 @@ def _dispatch(request: Request, item: Dict[str, Any]) -> bool:
         return False
 
 
-def create_sarah_router(*, brain_db: str = "", core_db: str = "") -> APIRouter:
-    router = APIRouter(prefix="/api/sarah", tags=["sarah"])
+def create_sam_router(*, brain_db: str = "", core_db: str = "") -> APIRouter:
+    router = APIRouter(prefix="/api/sam", tags=["sam"])
     brain = SecondBrain(brain_db)
     queue = ActionQueue(core_db)
     voice = VoiceLines()
@@ -143,7 +218,7 @@ def create_sarah_router(*, brain_db: str = "", core_db: str = "") -> APIRouter:
         if pending and mood == "calm":
             mood = "attentive"
         return {
-            "name": "S.A.R.A.H.",
+            "name": "Sam",
             "mood": mood,
             "greeting": voice.greeting(),
             "brain": brain.stats(),
@@ -156,6 +231,45 @@ def create_sarah_router(*, brain_db: str = "", core_db: str = "") -> APIRouter:
     @router.get("/voice/{event}")
     async def voice_line(event: str, lang: str = "de"):
         return {"event": event, "text": voice.line(event, lang)}
+
+    # -------------------------------------------------------------- voice
+    @router.post("/command")
+    async def command(body: CommandBody, request: Request):
+        """Single entry point for everything Patrick says."""
+        cmd = Commander(
+            brain,
+            queue,
+            voice,
+            chat_fn=_make_chat_fn(request, brain),
+            dispatch_fn=lambda item: _dispatch(request, item),
+        )
+        return cmd.handle(body.text, body.focus_id).to_dict()
+
+    @router.post("/speak")
+    async def speak(body: SpeakBody, request: Request):
+        """Synthesize Sam's voice server-side; 503 → client uses browser voice."""
+        tts = _get_tts(request)
+        if tts is None:
+            raise HTTPException(503, "no TTS backend available")
+        backend, voice_id = tts if isinstance(tts, tuple) else (tts, "")
+        try:
+            kwargs = {"voice_id": voice_id} if voice_id else {}
+            result = backend.synthesize(body.text[:800], **kwargs)
+        except Exception as exc:
+            raise HTTPException(503, f"TTS failed: {exc}") from exc
+        if not result.audio:
+            raise HTTPException(503, "TTS returned no audio")
+        mime = {"mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg"}.get(
+            result.format, "application/octet-stream"
+        )
+        return Response(content=result.audio, media_type=mime)
+
+    @router.get("/events")
+    async def events(since: float = 0.0):
+        """New things Sam should announce on its own (polled by the dashboard)."""
+        items = [a for a in queue.list(limit=50) if a["created_at"] > since]
+        items.sort(key=lambda a: a["created_at"])
+        return {"items": items, "now": time.time()}
 
     @router.get("/persona")
     async def persona():

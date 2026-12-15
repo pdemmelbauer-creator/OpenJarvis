@@ -245,11 +245,11 @@ def create_app(
     app.include_router(create_digest_router())
     app.include_router(upload_router)
     try:
-        from openjarvis.sarah.routes import create_sarah_router
+        from openjarvis.sam.routes import create_sam_router
 
-        app.include_router(create_sarah_router())
+        app.include_router(create_sam_router())
     except Exception as exc:  # optional companion layer
-        logger.warning("S.A.R.A.H. routes unavailable: %s", exc)
+        logger.warning("Sam routes unavailable: %s", exc)
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup
