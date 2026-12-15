@@ -40,6 +40,8 @@ class InboundMessage:
     known_contact: bool = False
     thread_id: str = ""
     received_at: float = field(default_factory=time.time)
+    is_group: bool = False
+    message_id: str = ""
 
 
 @dataclass
@@ -54,6 +56,13 @@ class Decision:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def normalize_number(sender: str) -> str:
+    """'+43 660 123' / '43660123@s.whatsapp.net' -> '43660123'."""
+    base = (sender or "").split("@", 1)[0].split(":", 1)[0]
+    digits = re.sub(r"\D", "", base)
+    return digits.lstrip("0") if digits.startswith("00") else digits
 
 
 # --------------------------------------------------------------------- intent
@@ -120,13 +129,22 @@ class AutonomyPolicy:
     unknown_contact_cap: int = AutonomyLevel.NOTIFY
     quiet_hours: List[int] = field(default_factory=lambda: [23, 7])
     signature: str = ""
+    # number (digits only) -> display name; these count as known contacts
+    known_contacts: Dict[str, str] = field(default_factory=dict)
+    group_cap: int = AutonomyLevel.OBSERVE
+
+    def is_known(self, sender: str) -> bool:
+        return normalize_number(sender) in self.known_contacts
 
     def level_for(self, msg: InboundMessage) -> int:
         level = self.contact_levels.get(msg.sender.lower())
         if level is None:
             level = self.channel_levels.get(msg.channel, self.default_level)
-        if not msg.known_contact and msg.sender.lower() not in self.contact_levels:
+        known = msg.known_contact or self.is_known(msg.sender)
+        if not known and msg.sender.lower() not in self.contact_levels:
             level = min(level, self.unknown_contact_cap)
+        if msg.is_group:
+            level = min(level, self.group_cap)
         return int(level)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -255,6 +273,7 @@ class ActionQueue:
                     ts REAL, kind TEXT, summary TEXT, data TEXT
                 );
                 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, ts REAL);
                 """
             )
 
@@ -298,7 +317,7 @@ class ActionQueue:
     def record(self, msg: InboundMessage, decision: Decision) -> str:
         status = {
             "draft": "pending",
-            "auto_reply": "sent",
+            "auto_reply": "sending",
             "quarantine": "quarantined",
             "notify": "notified",
             "log": "logged",
@@ -379,8 +398,38 @@ class ActionQueue:
         return self.get(qid)  # type: ignore[return-value]
 
     def mark_sent(self, qid: str) -> None:
+        self.set_status(qid, "sent")
+
+    def set_status(self, qid: str, status: str) -> None:
         with self._lock, self._conn:
-            self._conn.execute("UPDATE actions SET status='sent' WHERE id=?", (qid,))
+            self._conn.execute("UPDATE actions SET status=? WHERE id=?", (status, qid))
+
+    def seen(self, message_id: str) -> bool:
+        """Return True if this message id was already processed (webhook retries)."""
+        if not message_id:
+            return False
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO seen(id, ts) VALUES (?, ?)",
+                (message_id, time.time()),
+            )
+            return cur.rowcount == 0
+
+    def supersede(self, thread_id: str) -> int:
+        """Patrick answered a chat himself: drop Sam's pending drafts for it."""
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "UPDATE actions SET status='superseded', resolved_at=? "
+                "WHERE status='pending' AND thread_id=?",
+                (time.time(), thread_id),
+            )
+        if cur.rowcount:
+            self.log(
+                "superseded",
+                f"{cur.rowcount} Entwurf/Entwürfe – du hast selbst geantwortet",
+                {"thread_id": thread_id},
+            )
+        return cur.rowcount
 
     def stats(self) -> Dict[str, int]:
         rows = self._conn.execute(

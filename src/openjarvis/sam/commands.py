@@ -13,7 +13,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, Optional
 
-from openjarvis.sam.autonomy import ActionQueue
+from openjarvis.sam.autonomy import ActionQueue, normalize_number
 from openjarvis.sam.brain import SecondBrain
 from openjarvis.sam.guardian import Guardian
 from openjarvis.sam.voice import VoiceLines
@@ -109,6 +109,7 @@ class Commander:
             self._approve,
             self._reject,
             self._edit,
+            self._contact,
             self._remember,
             self._recall,
             self._autonomy,
@@ -220,6 +221,50 @@ class Commander:
             return self._next_after("Gesendet.")
         return self._next_after(
             "Freigegeben. Der Kanal ist noch nicht verbunden, die Antwort liegt bereit."
+        )
+
+    def _contact(self, text, low, focus_id):
+        m = re.match(
+            r"(?:(?:speicher(?:e)?|merk dir|notier(?:e)?) (?:den|diesen|die|diese) "
+            r"(?:kontakt|nummer|person) als|das ist ein bekannter kontakt,? (?:namens )?|"
+            r"(?:den|diesen) kontakt kenne ich,? (?:das ist )?)\s*(.*)",
+            text,
+            re.I,
+        )
+        if not m and not re.fullmatch(
+            r"(das ist ein bekannter kontakt|den kenne ich|"
+            r"die kenne ich|kenne ich)",
+            low,
+        ):
+            return None
+        item = self.queue.get(focus_id) if focus_id else None
+        if item is None:
+            recent = [a for a in self.queue.list(limit=10) if a["channel"] != "voice"]
+            item = recent[0] if recent else None
+        if item is None:
+            return CommandResult("Ich weiß nicht, welchen Kontakt du meinst.", "noop")
+        if (item.get("threat") or {}).get("level") in ("danger", "critical"):
+            return CommandResult(
+                "Diese Nummer habe ich als Betrug eingestuft. Ich speichere sie nicht als "
+                "bekannten Kontakt. Wenn du sicher bist, ruf die Person zuerst über die "
+                "alte Nummer an.",
+                "refused",
+            )
+        name = (
+            (m.group(1) if m else "").strip(" .")
+            or item["sender_name"]
+            or item["sender"]
+        )
+        pol = self.queue.load_policy()
+        number = normalize_number(item["sender"])
+        pol.known_contacts = {**pol.known_contacts, number: name}
+        self.queue.save_policy(pol)
+        self.queue.log("contact", f"Bekannter Kontakt: {name}", {"number": number})
+        return CommandResult(
+            f"{name} ist jetzt ein bekannter Kontakt. Für diese Person gelten ab sofort "
+            "deine normalen Autonomiestufen.",
+            "contact",
+            data={"number": number, "name": name},
         )
 
     def _remember(self, text, low, focus_id):

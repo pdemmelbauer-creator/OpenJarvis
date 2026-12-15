@@ -77,3 +77,18 @@ def test_yes_after_arrival_reads_never_sends(sam):
     r = sam.handle("ja bitte")  # answer to "Soll ich vorlesen?"
     assert r.action == "announce" and r.focus_id == qid and not sam.sent
     assert sam.handle("ja").action == "announce"
+
+
+def test_contact_learning_and_scam_refusal(sam):
+    m = InboundMessage(
+        "whatsapp", "4366012345@s.whatsapp.net", "Hi, wer ist da?", "", False
+    )
+    qid = sam.queue.record(m, decide(m, sam.queue.load_policy(), Guardian()))
+    r = sam.handle("Sam, speichere den Kontakt als Tante Eva", focus_id=qid)
+    assert r.action == "contact"
+    assert sam.queue.load_policy().known_contacts["4366012345"] == "Tante Eva"
+    scam = InboundMessage(
+        "whatsapp", "+44 7700", "Hallo Mama neue Nummer, dringend 900 Euro überweisen"
+    )
+    sid = sam.queue.record(scam, decide(scam, sam.queue.load_policy(), Guardian()))
+    assert sam.handle("das ist ein bekannter Kontakt", focus_id=sid).action == "refused"

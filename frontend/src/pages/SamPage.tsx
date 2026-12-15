@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Brain, Inbox, ShieldAlert, Activity, SlidersHorizontal, Mic, Volume2, Loader2 } from 'lucide-react';
+import { Brain, Inbox, ShieldAlert, Activity, SlidersHorizontal, Mic, Volume2, Loader2, MessageCircle } from 'lucide-react';
 import { NeuralCore } from '../components/Sam/NeuralCore';
 import { BrainGraph } from '../components/Sam/BrainGraph';
+import { PairingCode } from '../components/Sam/PairingCode';
 import '../components/Sam/sam.css';
 import { useSamVoice, type VoicePhase } from '../hooks/useSamVoice';
 import {
@@ -20,6 +21,7 @@ const HINTS = [
   '„Sam, was weißt du über …?“',
   '„Sam, Autonomie für WhatsApp auf drei.“',
   '„Sam, prüfe: …“',
+  '„Sam, speichere den Kontakt als …“',
   '„Sam, stopp.“',
 ];
 const PHASE_DE: Record<VoicePhase, string> = {
@@ -133,6 +135,24 @@ export function SamPage() {
     );
   }, [voice.active, status, speakOut]);
 
+  // WhatsApp pairing: Sam says once what to do, the QR code appears on screen.
+  const pairingAnnounced = useRef(false);
+  const wa = status?.whatsapp;
+  useEffect(() => {
+    if (!voice.active || !wa?.qr || pairingAnnounced.current) return;
+    pairingAnnounced.current = true;
+    speakOut('WhatsApp ist noch nicht gekoppelt. Öffne WhatsApp am Handy, Einstellungen, Verknüpfte Geräte, Gerät hinzufügen, und scanne den Code auf dem Bildschirm.');
+  }, [voice.active, wa?.qr, speakOut]);
+  const waWasConnected = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!wa || wa.mode === 'off') return;
+    const now = !!wa.connected;
+    if (waWasConnected.current !== null && now !== waWasConnected.current && voice.active) {
+      speakOut(now ? 'WhatsApp ist verbunden. Ich höre jetzt mit.' : 'Achtung, die Verbindung zu WhatsApp ist abgerissen. Ich versuche es weiter.');
+    }
+    waWasConnected.current = now;
+  }, [wa?.connected, wa?.mode, voice.active, speakOut]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Autonomous announcements: Sam speaks up on its own when something happens.
   useEffect(() => {
     let stop = false;
@@ -156,7 +176,8 @@ export function SamPage() {
           } else if (it.status === 'sent') {
             await speakOut(`Ich habe ${who(it)} auf ${ch} geantwortet.`);
           } else if (it.status === 'notified') {
-            await speakOut(`${who(it)} schreibt über ${ch}: ${it.inbound.slice(0, 180)}`, true);
+            setFocusId(it.id);
+            await speakOut(`${who(it)} schreibt über ${ch}: ${it.inbound.slice(0, 180)}${it.sender_name ? '' : ' Unbekannte Nummer. Wenn du die Person kennst, sag: Speichere den Kontakt als, und den Namen.'}`, true);
           }
         }
       } catch { /* offline handled by refresh */ }
@@ -168,7 +189,7 @@ export function SamPage() {
 
   useEffect(() => {
     refresh();
-    const poll = setInterval(refresh, 15000);
+    const poll = setInterval(refresh, 8000);
     const c = setInterval(() => setClock(new Date()), 1000);
     const h = setInterval(() => setHint((x) => (x + 1) % HINTS.length), 6000);
     return () => { clearInterval(poll); clearInterval(c); clearInterval(h); };
@@ -276,7 +297,24 @@ export function SamPage() {
           </section>
 
           {/* RIGHT — what Sam is working on */}
-          <aside className="flex flex-col gap-4 min-h-0">
+          <aside className="flex flex-col gap-4 min-h-0 overflow-y-auto sx-scroll pr-1">
+            {wa && wa.mode !== 'off' && (
+              <div className="sx-panel">
+                <div className="sx-title"><MessageCircle size={12} /> WhatsApp</div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="inline-block rounded-full" style={{ width: 8, height: 8, background: wa.connected ? 'var(--sx-green)' : 'var(--sx-amber)', boxShadow: wa.connected ? '0 0 8px var(--sx-green)' : undefined }} />
+                  <span>{wa.connected ? 'Verbunden' : wa.qr ? 'Kopplung nötig' : 'Verbinde …'}</span>
+                  <span className="sx-dim ml-auto">{wa.mode === 'linked' ? 'eigene Nummer' : 'Business-API'}</span>
+                </div>
+                {wa.detail && <p className="text-[11px] sx-level-caution mt-2">{wa.detail}</p>}
+                {wa.qr && (
+                  <div className="flex flex-col items-center mt-3 gap-2">
+                    <PairingCode data={wa.qr} size={170} />
+                    <p className="text-[11px] sx-dim text-center">WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen</p>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="sx-panel">
               <div className="sx-title"><Inbox size={12} /> Im Fokus</div>
               {focused ? (
@@ -293,7 +331,7 @@ export function SamPage() {
                 <p className="text-xs sx-dim">{pending ? `${pending} offen – sag „Sam, lies vor“.` : 'Nichts offen. Ein seltener Zustand.'}</p>
               )}
             </div>
-            <div className="sx-panel flex-1 min-h-0 flex flex-col">
+            <div className="sx-panel flex-1 min-h-[140px] flex flex-col">
               <div className="sx-title"><Inbox size={12} /> Warteschlange</div>
               <div className="sx-scroll flex flex-col gap-2 min-h-0">
                 {queue.map((q) => (
@@ -305,7 +343,7 @@ export function SamPage() {
                 {queue.length === 0 && <p className="text-xs sx-dim">Leer.</p>}
               </div>
             </div>
-            <div className="sx-panel">
+            <div className="sx-panel shrink-0">
               <div className="sx-title"><Activity size={12} /> Protokoll</div>
               <div className="sx-mono text-[10.5px] flex flex-col gap-1">
                 {audit.slice(0, 6).map((a) => (

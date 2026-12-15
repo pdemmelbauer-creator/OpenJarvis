@@ -120,6 +120,28 @@ class WhatsAppBaileysChannel(BaseChannel):
                 shutil.rmtree(dist_dst)
             shutil.copytree(dist_src, dist_dst)
 
+        # No prebuilt dist/ shipped: compile the TypeScript bridge in the
+        # runtime dir (first run, or whenever the bundled source changed).
+        ts_src = _BRIDGE_SRC / "src" / "bridge.ts"
+        built = runtime / "dist" / "bridge.js"
+        if not dist_src.exists() and ts_src.exists() and (
+            not built.exists() or ts_src.stat().st_mtime > built.stat().st_mtime
+        ):
+            shutil.copytree(_BRIDGE_SRC / "src", runtime / "src", dirs_exist_ok=True)
+            tsconfig = _BRIDGE_SRC / "tsconfig.json"
+            if tsconfig.exists():
+                shutil.copy2(tsconfig, runtime / "tsconfig.json")
+            logger.info("Building WhatsApp bridge in %s", runtime)
+            subprocess.run(
+                ["npm", "install"], cwd=str(runtime), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["npm", "run", "build"],
+                cwd=str(runtime),
+                check=True,
+                capture_output=True,
+            )
+
         # Run npm install if node_modules is missing.
         node_modules = runtime / "node_modules"
         if not node_modules.exists():

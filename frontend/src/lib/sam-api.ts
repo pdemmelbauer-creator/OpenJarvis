@@ -20,6 +20,15 @@ export interface SamStatus {
   threats_blocked: number;
   policy: SamPolicy;
   levels: Record<string, number>;
+  whatsapp: WhatsAppStatus;
+}
+
+export interface WhatsAppStatus {
+  mode: 'off' | 'linked' | 'cloud';
+  connected?: boolean;
+  state?: string;
+  qr?: string;
+  detail?: string;
 }
 
 export interface BrainNode {

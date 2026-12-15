@@ -33,6 +33,7 @@ aus bestehenden Spielen).
 | Stimme | `src/openjarvis/sam/voice.py`, `persona.md` | Charakter, Kommentare je Ereignis, System-Prompt |
 | API | `src/openjarvis/sam/routes.py` | `/api/sam/*` |
 | Sprachbefehle | `src/openjarvis/sam/commands.py` | Gesprochene Sätze → Aktionen (offline, regelbasiert, LLM als Rückfall) |
+| WhatsApp | `src/openjarvis/sam/whatsapp.py`, `webhooks.py` | eigene Nummer (verknüpftes Gerät) oder Business-API → gleicher Sicherheits-Ablauf |
 | Ohren & Stimme | `frontend/src/hooks/useSamVoice.ts` | Spracherkennung (Browser oder lokales Whisper), Stimme (Server-TTS + Klangkette, sonst Browser) |
 | Dashboard | `frontend/src/pages/SamPage.tsx` | Startbildschirm `/`: Kern, Fokus, Warteschlange, Guardian, Gedächtnis – nur Anzeige |
 
@@ -88,20 +89,23 @@ Sprecher bzw. dem Rechteinhaber des Spiels. Wer eine individuelle Stimme möchte
 eine selbst gesprochene oder lizenzierte Stimme (mit Einwilligung) über ein Voice-Design-
 oder Voice-Clone-Backend einbinden.
 
+Einrichtung von OpenAI-Stimme und WhatsApp: **[SETUP.md](SETUP.md)**.
+
 ## Starten
 
 ```bash
 uv sync --extra server
 uv run jarvis serve                      # API inkl. /api/sam
 cd frontend && npm ci && npm run dev     # → http://localhost:5173  (Sam ist die Startseite)
-uv run pytest tests/sam                  # 25 Tests
+uv run pytest tests/sam                  # 34 Tests
 ```
 
 ## Roadmap
 
 - [x] **Phase 1b — Nur Stimme:** Umbenennung auf Sam, knopfloses Dashboard, Sprachbefehle, Weckwort, automatische Ansagen
 - [x] **Phase 1 — Kern:** Second Brain, Guardian, Autonomie + Freigabe-Queue, Persona/Kommentare, Nexus-Dashboard
-- [ ] **Phase 2 — Kanäle live:** WhatsApp (Baileys-Bridge), Gmail, Telegram an `/api/sam/inbound` anbinden; Kontakte importieren (→ `known_contact`); echtes Senden nach Freigabe
+- [x] **Phase 2a — WhatsApp & OpenAI-Stimme:** eigene Nummer oder Business-API, QR-Kopplung im Dashboard, Kontakte per Sprache, echtes Senden nach Freigabe
+- [ ] **Phase 2b — weitere Kanäle:** Gmail, Telegram; Kontakte-Import aus Google
 - [ ] **Phase 3 — Stimme:** eigene synthetische Stimme über Kokoro/Cartesia-TTS, Wake-Word + Spracheingabe (faster-whisper), Dialogmodus
 - [ ] **Phase 4 — Gedächtnis lernt selbst:** Fakten aus Mails/Chats/Kalender extrahieren, semantische Suche, nächtliche „Reflexion“ (Muster, offene Versprechen, Geburtstage)
 - [ ] **Phase 5 — Proaktiv:** Morgenbriefing im Sam-Charakter, Tagesplanung, Erinnerungen, Gesundheitsdaten
