@@ -17,6 +17,7 @@ import {
   Loader2,
   ScrollText,
   Database,
+  Orbit,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
@@ -52,6 +53,7 @@ export function Sidebar() {
   };
 
   const navItems = [
+    { path: '/sarah', icon: Orbit, label: 'S.A.R.A.H.' },
     { path: '/', icon: MessageSquare, label: 'Chat' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
