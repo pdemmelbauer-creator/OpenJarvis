@@ -8,7 +8,9 @@
  *   {"type":"disconnect"}
  *
  * Output events (stdout):
- *   {"type":"message","jid":"<jid>","sender":"<sender>","text":"<text>","message_id":"<id>"}
+ *   {"type":"message","jid":"<jid>","sender":"<sender>","text":"<text>","message_id":"<id>",
+ *    "push_name":"<name>","is_group":<bool>}
+ *   {"type":"own_message","jid":"<jid>","text":"<text>"}   (written by the account owner)
  *   {"type":"status","status":"connected"|"disconnected"}
  *   {"type":"qr","data":"<qr-string>"}
  *   {"type":"error","message":"<description>"}
@@ -75,7 +77,7 @@ async function main(): Promise<void> {
       if (connection === "close") {
         const statusCode =
           (lastDisconnect?.error as any)?.output?.statusCode ??
-          DisconnectReason.unknown;
+          0;
 
         if (statusCode === DisconnectReason.loggedOut) {
           emit({ type: "status", status: "disconnected" });
@@ -91,20 +93,33 @@ async function main(): Promise<void> {
     });
 
     sock.ev.on("messages.upsert", (m) => {
+      // "append" = history sync after (re)connect — never treat as new messages
+      if (m.type !== "notify") return;
       for (const msg of m.messages) {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message) continue;
+        const jid = msg.key.remoteJid || "";
+        if (jid === "status@broadcast") continue;
         const text =
           msg.message.conversation ||
           msg.message.extendedTextMessage?.text ||
+          msg.message.imageMessage?.caption ||
+          msg.message.videoMessage?.caption ||
           "";
+        if (msg.key.fromMe) {
+          // The account owner wrote in this chat (phone or another device).
+          if (text) emit({ type: "own_message", jid, text });
+          continue;
+        }
         if (!text) continue;
 
         emit({
           type: "message",
-          jid: msg.key.remoteJid || "",
-          sender: msg.key.participant || msg.key.remoteJid || "",
+          jid,
+          sender: msg.key.participant || jid,
           text,
           message_id: msg.key.id || "",
+          push_name: msg.pushName || "",
+          is_group: jid.endsWith("@g.us"),
         });
       }
     });

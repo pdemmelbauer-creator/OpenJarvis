@@ -244,6 +244,20 @@ def create_app(
     app.include_router(create_connectors_router())
     app.include_router(create_digest_router())
     app.include_router(upload_router)
+    try:
+        from openjarvis.sam.routes import create_sam_router
+        from openjarvis.sam.webhooks import create_webhook_router
+        from openjarvis.sam.whatsapp import start_whatsapp
+
+        sam_router = create_sam_router()
+        sam_core = sam_router.core  # type: ignore[attr-defined]
+        sam_core.app = app
+        app.state.sam_core = sam_core
+        app.include_router(sam_router)
+        app.include_router(create_webhook_router(sam_core))
+        start_whatsapp(sam_core)
+    except Exception as exc:  # optional companion layer
+        logger.warning("Sam routes unavailable: %s", exc)
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup

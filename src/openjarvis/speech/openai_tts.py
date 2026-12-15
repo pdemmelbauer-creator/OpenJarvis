@@ -20,18 +20,23 @@ def _openai_tts_request(
     model: str = "tts-1",
     speed: float = 1.0,
     response_format: str = "mp3",
+    instructions: str = "",
 ) -> bytes:
     """Call the OpenAI TTS API and return raw audio bytes."""
+    payload = {
+        "model": model,
+        "input": text,
+        "voice": voice,
+        "speed": speed,
+        "response_format": response_format,
+    }
+    # Steerable models (gpt-4o-mini-tts) accept a speaking-style prompt.
+    if instructions and not model.startswith("tts-"):
+        payload["instructions"] = instructions
     resp = httpx.post(
         _OPENAI_TTS_URL,
         headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": model,
-            "input": text,
-            "voice": voice,
-            "speed": speed,
-            "response_format": response_format,
-        },
+        json=payload,
         timeout=120.0,
     )
     resp.raise_for_status()
@@ -44,9 +49,12 @@ class OpenAITTSBackend(TTSBackend):
 
     backend_id = "openai_tts"
 
-    def __init__(self, *, api_key: str = "", model: str = "tts-1") -> None:
+    def __init__(
+        self, *, api_key: str = "", model: str = "tts-1", instructions: str = ""
+    ) -> None:
         self._api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
         self._model = model
+        self._instructions = instructions
 
     def synthesize(
         self,
@@ -66,6 +74,7 @@ class OpenAITTSBackend(TTSBackend):
             model=self._model,
             speed=speed,
             response_format=output_format,
+            instructions=self._instructions,
         )
 
         return TTSResult(
@@ -76,7 +85,10 @@ class OpenAITTSBackend(TTSBackend):
         )
 
     def available_voices(self) -> List[str]:
-        return ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
+        base = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
+        if self._model.startswith("tts-"):
+            return base
+        return base + ["ash", "ballad", "coral", "sage", "verse", "marin", "cedar"]
 
     def health(self) -> bool:
         return bool(self._api_key)
